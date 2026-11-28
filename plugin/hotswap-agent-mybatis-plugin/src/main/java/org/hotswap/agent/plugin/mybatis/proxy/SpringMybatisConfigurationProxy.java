@@ -1,6 +1,7 @@
 package org.hotswap.agent.plugin.mybatis.proxy;
 
 import org.apache.ibatis.session.Configuration;
+import org.apache.ibatis.session.defaults.DefaultSqlSessionFactory;
 import org.hotswap.agent.annotation.TestOnly;
 import org.hotswap.agent.plugin.mybatis.transformers.ConfigurationCaller;
 import org.hotswap.agent.util.ReflectionHelper;
@@ -40,8 +41,15 @@ public class SpringMybatisConfigurationProxy {
     }
 
     public void refreshProxiedConfiguration() {
+        Object sqlSessionFactory = ReflectionHelper.get(this.sqlSessionFactoryBean, "sqlSessionFactory");
         Object newSqlSessionFactory = ReflectionHelper.invoke(this.sqlSessionFactoryBean, "buildSqlSessionFactory");
         this.configuration = (Configuration) ReflectionHelper.get(newSqlSessionFactory, "configuration");
+        // Without a configuration set on the factory bean, a new one is built. The mapper beans use the factory
+        // created at startup, give it the new configuration.
+        if (sqlSessionFactory instanceof DefaultSqlSessionFactory
+                && ((DefaultSqlSessionFactory) sqlSessionFactory).getConfiguration() != this.configuration) {
+            ReflectionHelper.set(sqlSessionFactory, DefaultSqlSessionFactory.class, "configuration", this.configuration);
+        }
     }
 
     private Object sqlSessionFactoryBean;
